@@ -147,8 +147,8 @@
           <p class="text-xs text-slate-300">Quando atingir o topo das repetições com facilidade, <strong>aumente um pino</strong> ou diminua a velocidade da fase excêntrica (descida).</p>
         </div>
         <div class="p-3 rounded-xl bg-slate-800/70 border border-slate-700/70">
-          <p class="font-semibold text-white mb-1">Suas Fotos e Cargas</p>
-          <p class="text-xs text-slate-300">Toque em <strong>"Enviar Foto"</strong> em cada exercício para salvar sua própria imagem da estação. Tudo fica salvo automaticamente neste navegador.</p>
+          <p class="font-semibold text-white mb-1">Pesquisa Rápida de Execução</p>
+          <p class="text-xs text-slate-300">Toque em <strong>"Pesquisar na Web"</strong> em qualquer exercício para abrir imagens e referências de execução direto no Google. Suas cargas e séries continuam salvas neste navegador.</p>
         </div>
       </div>
       <button id="btn-close-tips-footer" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
@@ -161,16 +161,13 @@
   <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
     <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-4">
       <h2 class="text-base font-bold text-white">Resetar treino de hoje?</h2>
-      <p class="text-xs text-slate-300 leading-relaxed">Isso vai desmarcar todas as séries concluídas do dia atual. Suas cargas (kg) e fotos enviadas serão mantidas.</p>
+      <p class="text-xs text-slate-300 leading-relaxed">Isso vai desmarcar todas as séries concluídas do dia atual. Suas cargas (kg) serão mantidas.</p>
       <div class="flex gap-2">
         <button id="btn-cancel-reset" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm transition">Cancelar</button>
         <button id="btn-confirm-reset" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition">Resetar</button>
       </div>
     </div>
   </div>
-
-  <!-- Input de arquivo oculto compartilhado para upload de imagens -->
-  <input id="image-upload-input" type="file" accept="image/*" class="hidden" />
 
   <!-- Toast de feedback -->
   <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/40 text-emerald-300 text-xs font-semibold shadow-xl"></div>
@@ -400,8 +397,7 @@
     let appState = {
       activeDayId: 'seg',
       completedSets: {}, // { [exerciseId]: boolean[] }
-      weights: {},       // { [exerciseId]: string/number }
-      images: {}         // { [exerciseId]: dataURL }
+      weights: {}        // { [exerciseId]: string/number }
     };
 
     // Carrega o estado salvo com tratamento de erro
@@ -422,7 +418,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       } catch (err) {
-        showToast('Espaço de armazenamento cheio. Tente uma imagem menor.');
+        showToast('Erro ao salvar dados no navegador.');
       }
     }
 
@@ -436,7 +432,7 @@
       toastTimeout = setTimeout(() => toast.classList.add('hidden'), 2600);
     }
 
-    // Gera ilustração SVG minimalista como placeholder de acordo com o grupo muscular
+    // Gera ilustração SVG minimalista de acordo com o grupo muscular
     function getPlaceholderSVG(tag) {
       const icons = {
         Peito: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 12h4l2-4 4 8 2-4h4" />`,
@@ -516,26 +512,6 @@
       document.getElementById('progress-bar').style.width = `${pct}%`;
     }
 
-    // Controle do upload de imagem por exercício
-    let pendingUploadExerciseId = null;
-    const uploadInput = document.getElementById('image-upload-input');
-
-    uploadInput.addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (!file || !pendingUploadExerciseId) return;
-
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const dataUrl = ev.target.result;
-        appState.images[pendingUploadExerciseId] = dataUrl;
-        saveState();
-        renderExercises();
-        showToast('Foto salva no exercício!');
-      };
-      reader.readAsDataURL(file);
-      uploadInput.value = '';
-    });
-
     // Renderiza os cards de exercícios do dia ativo
     function renderExercises() {
       const day = WORKOUT_PLAN.find(d => d.id === appState.activeDayId);
@@ -545,7 +521,7 @@
         const setsArr = appState.completedSets[ex.id] || Array(ex.sets).fill(false);
         const allDone = setsArr.slice(0, ex.sets).every(Boolean);
         const weightVal = appState.weights[ex.id] ?? '';
-        const imgSrc = appState.images[ex.id];
+        const searchUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(ex.name + ' execução exercício')}`;
 
         const setButtons = Array.from({ length: ex.sets }, (_, i) => {
           const checked = Boolean(setsArr[i]);
@@ -567,29 +543,23 @@
         return `
           <article class="rounded-2xl bg-slate-900/90 border ${allDone ? 'border-emerald-500/50' : 'border-slate-800'} overflow-hidden shadow-lg shadow-black/20 transition-colors">
             <div class="p-4 flex flex-col sm:flex-row gap-4">
-              <!-- Slot de imagem / placeholder SVG + botão de upload -->
-              <div class="relative w-full sm:w-36 h-40 sm:h-36 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex flex-col items-center justify-center group">
-                ${
-                  imgSrc
-                    ? `<img src="${imgSrc}" alt="${ex.name}" class="w-full h-full object-cover" />`
-                    : `
-                      <div class="flex flex-col items-center justify-center p-3 text-center">
-                        ${getPlaceholderSVG(ex.tag)}
-                        <span class="mt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">${ex.tag}</span>
-                      </div>
-                    `
-                }
-                <button
-                  data-upload="${ex.id}"
-                  class="upload-btn absolute bottom-2 right-2 left-2 py-1.5 px-2 rounded-lg bg-slate-900/85 hover:bg-slate-800 backdrop-blur-sm border border-slate-700 text-[11px] font-semibold text-slate-200 transition active:scale-95"
+              <!-- Slot lateral com ícone do grupo muscular + botão de pesquisa na web -->
+              <div class="relative w-full sm:w-36 h-36 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex flex-col items-center justify-between p-3">
+                <div class="flex-1 flex flex-col items-center justify-center text-center">
+                  ${getPlaceholderSVG(ex.tag)}
+                  <span class="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">${ex.tag}</span>
+                </div>
+                <a
+                  href="${searchUrl}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="w-full py-1.5 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300 text-center flex items-center justify-center gap-1.5 transition active:scale-95"
                 >
-                  ${imgSrc ? 'Trocar Foto' : 'Enviar Foto'}
-                </button>
-                ${
-                  imgSrc
-                    ? `<button data-remove-img="${ex.id}" class="remove-img-btn absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-950/80 hover:bg-rose-600 text-slate-200 text-xs flex items-center justify-center border border-slate-700" title="Remover foto">×</button>`
-                    : ''
-                }
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+                  </svg>
+                  <span>Pesquisar na Web</span>
+                </a>
               </div>
 
               <!-- Informações do exercício -->
@@ -667,24 +637,6 @@
           saveState();
         });
       });
-
-      // Eventos de upload de foto
-      document.querySelectorAll('.upload-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          pendingUploadExerciseId = btn.dataset.upload;
-          uploadInput.click();
-        });
-      });
-
-      // Eventos de remover foto
-      document.querySelectorAll('.remove-img-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          delete appState.images[btn.dataset.removeImg];
-          saveState();
-          renderExercises();
-          showToast('Foto removida.');
-        });
-      });
     }
 
     function renderAll() {
@@ -711,7 +663,6 @@
       timerDisplay.textContent = formatTime(timerRemaining);
     }
 
-    // Feedback sonoro simples com Web Audio API (sem arquivos externos)
     function playBeep() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -733,6 +684,7 @@
       clearInterval(timerInterval);
       timerInterval = null;
       timerToggleBtn.textContent = 'Iniciar';
+      timerCard.classList.remove('timer-alert');
     }
 
     function startTimer() {
@@ -746,63 +698,67 @@
           stopTimer();
           timerCard.classList.add('timer-alert');
           playBeep();
-          showToast('Descanso finalizado! Próxima série.');
+          showToast('Descanso finalizado!');
+          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         }
       }, 1000);
     }
 
+    timerToggleBtn.addEventListener('click', () => {
+      if (timerInterval) stopTimer();
+      else startTimer();
+    });
+
+    document.getElementById('btn-timer-reset').addEventListener('click', () => {
+      stopTimer();
+      timerRemaining = timerSeconds;
+      updateTimerUI();
+    });
+
     document.querySelectorAll('.preset-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        stopTimer();
-        timerCard.classList.remove('timer-alert');
         timerSeconds = Number(btn.dataset.preset);
+        stopTimer();
         timerRemaining = timerSeconds;
         updateTimerUI();
         startTimer();
       });
     });
 
-    timerToggleBtn.addEventListener('click', () => {
-      if (timerInterval) {
-        stopTimer();
-      } else {
-        startTimer();
-      }
-    });
-
-    document.getElementById('btn-timer-reset').addEventListener('click', () => {
-      stopTimer();
-      timerCard.classList.remove('timer-alert');
-      timerRemaining = timerSeconds;
-      updateTimerUI();
-    });
-
-    // ===== Modais (Dicas e Resetar Dia) =====
+    // ===== Modais de Dicas e Reset =====
     const tipsModal = document.getElementById('tips-modal');
-    const toggleTips = (show) => {
-      tipsModal.classList.toggle('hidden', !show);
-      tipsModal.classList.toggle('flex', show);
-    };
-    document.getElementById('btn-open-tips').addEventListener('click', () => toggleTips(true));
-    document.getElementById('btn-close-tips').addEventListener('click', () => toggleTips(false));
-    document.getElementById('btn-close-tips-footer').addEventListener('click', () => toggleTips(false));
-
     const confirmModal = document.getElementById('confirm-modal');
-    const toggleConfirm = (show) => {
-      confirmModal.classList.toggle('hidden', !show);
-      confirmModal.classList.toggle('flex', show);
+
+    document.getElementById('btn-open-tips').addEventListener('click', () => {
+      tipsModal.classList.remove('hidden');
+      tipsModal.classList.add('flex');
+    });
+    const closeTips = () => {
+      tipsModal.classList.add('hidden');
+      tipsModal.classList.remove('flex');
     };
-    document.getElementById('btn-reset-day').addEventListener('click', () => toggleConfirm(true));
-    document.getElementById('btn-cancel-reset').addEventListener('click', () => toggleConfirm(false));
+    document.getElementById('btn-close-tips').addEventListener('click', closeTips);
+    document.getElementById('btn-close-tips-footer').addEventListener('click', closeTips);
+
+    document.getElementById('btn-reset-day').addEventListener('click', () => {
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+    });
+    const closeConfirm = () => {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+    };
+    document.getElementById('btn-cancel-reset').addEventListener('click', closeConfirm);
     document.getElementById('btn-confirm-reset').addEventListener('click', () => {
       const day = WORKOUT_PLAN.find(d => d.id === appState.activeDayId);
       day.exercises.forEach(ex => {
         appState.completedSets[ex.id] = Array(ex.sets).fill(false);
       });
       saveState();
-      toggleConfirm(false);
-      renderAll();
-      showToast('Séries do dia resetadas!');
+      renderExercises();
+      updateProgress();
+      closeConfirm();
+      showToast('Séries do dia resetadas.');
     });
 
     // Inicialização
